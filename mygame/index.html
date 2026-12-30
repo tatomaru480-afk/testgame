@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>スペース・スターキャッチ</title>
+<style>
+  body {
+    margin: 0;
+    background-color: #f0f4f8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: sans-serif;
+    user-select: none;
+  }
+  canvas {
+    background-color: #ffffff;
+    border: 3px solid #2b6cb0;
+    border-radius: 12px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+    cursor: none;
+  }
+  p {
+    color: #4a5568;
+    margin-top: 10px;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+<p>操作方法：マウス移動 または 左右キー（← →） / クリックでリスタート</p>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// 画像の読み込み（同じフォルダの player.png）
+const playerImg = new Image();
+playerImg.src = "player.png";
+let imgLoaded = false;
+playerImg.onload = () => { imgLoaded = true; };
+
+let player = { x: 170, y: 490, width: 60, height: 60, speed: 6 };
+let items = [];
+let score = 0;
+let gameOver = false;
+let keys = {};
+
+// キーボード操作
+window.addEventListener("keydown", e => keys[e.key] = true);
+window.addEventListener("keyup", e => keys[e.key] = false);
+
+// マウス操作
+canvas.addEventListener("mousemove", e => {
+  if (gameOver) return;
+  const rect = canvas.getBoundingClientRect();
+  player.x = e.clientX - rect.left - player.width / 2;
+  clampPlayer();
+});
+
+// クリックでリスタート
+canvas.addEventListener("click", () => {
+  if (gameOver) resetGame();
+});
+
+function clampPlayer() {
+  if (player.x < 0) player.x = 0;
+  if (player.x > canvas.width - player.width) player.x = canvas.width - player.width;
+}
+
+function resetGame() {
+  player.x = 170;
+  items = [];
+  score = 0;
+  gameOver = false;
+}
+
+function spawnItem() {
+  const isStar = Math.random() < 0.65; // 65%の確率で星、35%で隕石
+  items.push({
+    x: Math.random() * (canvas.width - 30),
+    y: -30,
+    size: isStar ? 24 : 32,
+    speed: 3 + Math.random() * 3 + (score * 0.05),
+    type: isStar ? "star" : "rock"
+  });
+}
+
+function update() {
+  if (gameOver) return;
+
+  if (keys["ArrowLeft"]) player.x -= player.speed;
+  if (keys["ArrowRight"]) player.x += player.speed;
+  clampPlayer();
+
+  if (Math.random() < 0.04) spawnItem();
+
+  for (let i = items.length - 1; i >= 0; i--) {
+    let it = items[i];
+    it.y += it.speed;
+
+    // 当たり判定（少し優しめに調整）
+    const hitMargin = 10;
+    if (
+      player.x + hitMargin < it.x + it.size &&
+      player.x + player.width - hitMargin > it.x &&
+      player.y + hitMargin < it.y + it.size &&
+      player.y + player.height - hitMargin > it.y
+    ) {
+      if (it.type === "star") {
+        score += 10;
+        items.splice(i, 1);
+      } else {
+        gameOver = true;
+      }
+      continue;
+    }
+
+    if (it.y > canvas.height) items.splice(i, 1);
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 背景の薄いグリッド線
+  ctx.strokeStyle = "#edf2f7";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // 自機の描画（画像があれば画像を表示、なければ仮の青い三角を表示）
+  if (imgLoaded) {
+    ctx.drawImage(playerImg, player.x, player.y, player.width, player.height);
+  } else {
+    ctx.fillStyle = "#3182ce";
+    ctx.beginPath();
+    ctx.moveTo(player.x + player.width / 2, player.y);
+    ctx.lineTo(player.x, player.y + player.height);
+    ctx.lineTo(player.x + player.width, player.y + player.height);
+    ctx.fill();
+  }
+
+  // 星と隕石の描画
+  items.forEach(it => {
+    if (it.type === "star") {
+      ctx.fillStyle = "#ecc94b";
+      ctx.beginPath();
+      ctx.arc(it.x + it.size / 2, it.y + it.size / 2, it.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#d69e2e";
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#e53e3e";
+      ctx.fillRect(it.x, it.y, it.size, it.size);
+    }
+  });
+
+  // スコア表示
+  ctx.fillStyle = "#2d3748";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("SCORE: " + score, 15, 32);
+
+  // ゲームオーバー画面
+  if (gameOver) {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#e53e3e";
+    ctx.font = "bold 32px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("GAME OVER", canvas.width / 2, 270);
+    ctx.fillStyle = "#2d3748";
+    ctx.font = "18px sans-serif";
+    ctx.fillText("スコア: " + score + " 点", canvas.width / 2, 310);
+    ctx.fillText("画面をクリックして再挑戦", canvas.width / 2, 350);
+    ctx.textAlign = "left";
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
